@@ -4,7 +4,7 @@ from ament_index_python.packages import get_package_share_directory
 
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
@@ -22,7 +22,7 @@ def generate_launch_description():
         default_value=os.path.join(
             get_package_share_directory(package_name),
             'worlds',
-            'mod_race_2.world'
+            'indoor.world'
         )
     )
 
@@ -70,10 +70,23 @@ def generate_launch_description():
 
 
 
+    # Publishes the wheel joints so their TF frames exist
+    joint_state_publisher = Node(package='joint_state_publisher', executable='joint_state_publisher',
+                                 parameters=[{'use_sim_time': True}])
+
+    wheel_odometry = Node(package='kk_bot', executable='wheel_odometry.py',
+                          parameters=[{'use_sim_time': True}], output='screen')
+
     # Launch them all!
     return LaunchDescription([
         declare_world,
+        # Without these Gazebo tries to download sun/ground_plane and hangs, unless
+        # /usr/share/gazebo/setup.sh was sourced by hand. Must come before `gazebo`.
+        AppendEnvironmentVariable('GAZEBO_MODEL_PATH', '/usr/share/gazebo-11/models'),
+        AppendEnvironmentVariable('GAZEBO_RESOURCE_PATH', '/usr/share/gazebo-11'),
         rsp,
+        joint_state_publisher,
+        wheel_odometry,
         gazebo,
         # joint_state_publisher_gui,
         # rviz,

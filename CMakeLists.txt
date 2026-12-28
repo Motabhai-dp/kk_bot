@@ -33,12 +33,12 @@ if(BUILD_TESTING)
 endif()
 
 install(
-  DIRECTORY config description launch worlds
+  DIRECTORY config description ext_files launch worlds
   DESTINATION share/${PROJECT_NAME}
 )
 
 install(
-  PROGRAMS launch/field_centric_node.py
+  PROGRAMS launch/field_centric_node.py launch/drift_monitor.py launch/wheel_odometry.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
