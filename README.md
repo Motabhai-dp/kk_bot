@@ -14,6 +14,7 @@ Tested with ROS 2 Humble on Ubuntu 22.04.
 6. Wheel odometry for the 120 degree base, corrected by the LiDAR.
 7. Drift monitor with true, corrected and wheel-only paths in RViz.
 8. Indoor world with walls, furniture, columns and a loop to follow.
+9. Autonomous A-to-B navigation with Nav2, plus a random-goal test.
 
 ## Setup
 
@@ -104,6 +105,25 @@ In RViz: green = true path, blue = LiDAR-corrected, orange = wheels only. The co
 
 To use another world, add `world:=/full/path/to/file.world` to the simulation command.
 
+## Autonomous navigation (Nav2)
+
+With the simulation running and a saved map of the current world (stop mapping and `localization.launch.py` first; this starts localisation itself):
+
+```bash
+ros2 launch kk_bot navigation.launch.py map:=$HOME/kk_maps/big_map.yaml
+rviz2 -d ~/kk_ws/src/kk_bot/config/nav.rviz --ros-args -p use_sim_time:=true
+```
+
+In RViz, click **2D Goal Pose** and drag on the destination. Do not hold **R1** while it drives. Restart the simulation before this step so the robot starts where the map begins, or set it with **2D Pose Estimate**.
+
+Random A-to-B test (the number is how many trips):
+
+```bash
+ros2 run kk_bot random_goals.py 3
+```
+
+Goals are drawn from free space at least 0.8 m from walls. Settings are in `config/nav2.yaml`.
+
 ## Controls
 
 Hold **R1** (button 5) while moving the sticks.
@@ -135,11 +155,135 @@ A 360 degree LiDAR (0.10 to 8 m, 7 Hz, 429 points per turn, matching the hardwar
 
 Gazebo's wheels do not turn, so encoder speeds are simulated from the true motion, with per-wheel scale error and noise (`wheel_scale_error`, `wheel_noise`). On hardware set `simulate_encoders:=false`, publish real speeds, and calibrate `wheel_radius` and `base_radius`. `/odom` is Gazebo's ground truth.
 
+## Results
+
+Measured in simulation, in test runs. Sizes are in metres, X x Y. A 2D LiDAR does not measure height.
+
+### Robot position: actual vs perceived
+
+Error from Gazebo's true position.
+
+| Source | World / LiDAR | Mode | At lap end | Average | Worst |
+| --- | --- | --- | --- | --- | --- |
+| Wheel odometry only | Small, 12 m | Localisation | 168 cm | - | 168 cm |
+| Wheel + LiDAR | Small, 12 m | Localisation | 6.3 cm | 3.7 cm | 7.0 cm |
+| Wheel odometry only | Big, 8 m | Mapping | 91 cm | - | - |
+| Wheel + LiDAR | Big, 8 m | Mapping | 2.2 cm | 7.5 cm | 13.1 cm |
+| LiDAR only | - | - | not measured | not measured | not measured |
+
+Nav2 goals (last random run, wheel + LiDAR): finished within 1 to 11 cm of the goal.
+
+### Objects: actual vs seen by LiDAR
+
+From the saved `big_map`. Offset is the difference in centre position.
+
+| Object | Actual size | Seen size | Offset |
+| --- | --- | --- | --- |
+| Island | 8.00 x 3.20 | 8.05 x 3.30 | 7 cm |
+| Cabinet | 1.80 x 3.60 | 1.85 x 3.75 | 7 cm |
+| Desk | 3.20 x 1.80 | 3.40 x 1.90 | 2 cm |
+| Shelf | 6.00 x 1.40 | 6.20 x 1.50 | 2 cm |
+| Sofa | 2.00 x 4.40 | 2.05 x 4.55 | 9 cm |
+| Crate | 1.40 x 1.40 | 1.45 x 1.50 | 4 cm |
+| Partition north | 0.40 x 4.00 | 0.60 x 4.05 | 5 cm |
+| Partition south | 0.40 x 2.80 | 0.60 x 2.90 | 2 cm |
+| Pillar A | 0.80 x 0.80 | 0.80 x 0.90 | 10 cm |
+| Pillar B | 0.80 x 0.80 | 0.85 x 0.90 | 10 cm |
+| Alcove east | 2.50 x 0.20 | 2.35 x 0.40 | 4 cm |
+| Alcove west | 2.50 x 0.20 | 2.40 x 0.30 | 17 cm |
+| Room NW wall | 0.20 x 2.80 | 0.40 x 2.85 | 5 cm |
+| South stub | 0.20 x 2.40 | 0.40 x 2.50 | 2 cm |
+| Corner A | 2.40 x 0.20 | 2.40 x 0.25 | 10 cm |
+| Corner B | 0.20 x 1.40 | 0.40 x 0.10 | partly seen |
+| Box west | 1.00 x 1.00 | 1.05 x 1.10 | 7 cm |
+| Bench east | 1.40 x 0.60 | 1.55 x 0.65 | 2 cm |
+| Stack A | 1.20 x 1.20 | 1.20 x 0.10 | one face only |
+| Stack B | 1.60 x 0.80 | 1.65 x 0.80 | 4 cm |
+| Locker | 0.80 x 1.40 | 0.85 x 1.50 | 10 cm |
+| Column 1 | 0.60 x 0.60 | 0.60 x 0.60 | 10 cm |
+| Column 2 | 0.80 x 0.80 | 0.90 x 0.75 | 7 cm |
+| Column 3 | 0.50 x 0.50 | 0.60 x 0.50 | 9 cm |
+| Column 4 | 1.00 x 1.00 | 0.90 x 1.05 | 7 cm |
+| Column 5 | 0.60 x 0.60 | 0.60 x 0.65 | 10 cm |
+| Table legs (4) | 0.15 x 0.15 | 0.15-0.20 x 0.25 | 7-10 cm |
+
+### Outer walls
+
+| Wall | Actual length | Seen length |
+| --- | --- | --- |
+| South | 24.4 | 23.55 |
+| North | 24.4 | 21.75 |
+| West | 20.0 | 12.95 |
+| East | 20.0 | 16.25 |
+
+Seen length is the extent recorded on the map.
+
+### Map accuracy
+
+The saved `big_map` compared with the world file.
+
+| Metric | Value |
+| --- | --- |
+| Mean distance of mapped wall pixels from the true surface | 5.1 cm |
+| RMSE | 6.4 cm |
+| 95th percentile | 12.5 cm |
+| Pixels within 10 cm | 86.2% |
+
+## Node graph
+
+Autonomous navigation mode (internal Nav2 topics left out):
+
+```
+gazebo ──/scan (lidar_plugin)──────────► amcl, local_costmap, global_costmap
+   │
+   └────/odom (ground truth)───────────► wheel_odometry
+                                           │ /wheel_states (simulated, loops back)
+                                           ├─/wheel_odom ──► bt_navigator, velocity_smoother
+                                           ├─TF odom→base_footprint
+                                           └─/localized_odom
+
+map_server ──/map──► amcl, global_costmap
+amcl ──TF map→odom, /amcl_pose
+
+RViz ──/goal_pose──► bt_navigator
+                        │ (actions)
+                        ├─► planner_server ──/plan──► controller_server
+                        ├─► smoother_server
+                        └─► behavior_server ──/cmd_vel──► gazebo
+controller_server ──/cmd_vel_nav──► velocity_smoother ──/cmd_vel──► gazebo
+```
+
+Joystick mode:
+
+```
+joy_node ──/joy──► teleop_twist_joy ──/cmd_vel_raw──► field_centric_node (+ /odom) ──/cmd_vel──► gazebo
+```
+
+In mapping mode `slam_toolbox` replaces `map_server` and `amcl`: it reads `/scan` and publishes `/map` and TF `map→odom`.
+
 ## Topics
 
-`/wheel_states` → `wheel_odometry` → `/wheel_odom` → AMCL (+ `/scan`) → `/localized_odom`
+| Topic | Publisher | What it carries |
+| --- | --- | --- |
+| `/scan` | `lidar_plugin` | LiDAR scan |
+| `/odom` | Gazebo planar move | True pose |
+| `/wheel_states` | `wheel_odometry` | Simulated wheel speeds |
+| `/wheel_odom` | `wheel_odometry` | Wheel-only odometry |
+| `/localized_odom` | `wheel_odometry` | Position corrected on the map |
+| `/map` | `map_server` or `slam_toolbox` | Occupancy grid |
+| `/amcl_pose` | `amcl` | Position estimate with uncertainty |
+| `/goal_pose` | RViz | Destination |
+| `/plan` | `planner_server` | Planned path |
+| `/cmd_vel_nav` | `controller_server` | Velocity before smoothing |
+| `/cmd_vel` | Nav2 or `field_centric_node` | Velocity to the robot |
+| `/cmd_vel_raw` | teleop | Stick input, world frame |
+| `/joy` | `joy_node` | Controller input |
+| `/joint_states` | `joint_state_publisher` | Wheel joints |
+| `/robot_description` | `robot_state_publisher` | Robot model |
+| `/tf`, `/tf_static` | several | Coordinate frames |
+| `/path_true`, `/path_estimated`, `/path_wheel` | `drift_monitor` | Paths for comparison |
 
-`/cmd_vel_raw` (field frame) → `field_centric_node`, using `/odom` → `/cmd_vel` (robot frame) → Gazebo planar move plugin.
+For the live graph, with the system running: `ros2 topic list -t`, `ros2 node list` or `rqt_graph`.
 
 ## Note
 
